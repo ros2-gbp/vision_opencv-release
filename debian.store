@@ -1,1 +1,1 @@
-{"base": "db45dfa69c94", "parent": "debian/rolling/vision_opencv", "previous": "2e83e7447336", "trim": "", "trimbase": ""}
+{"base": "1aff956", "parent": "debian/rolling/vision_opencv", "previous": "2104dfd", "trim": "", "trimbase": ""}
