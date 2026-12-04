@@ -19,10 +19,10 @@ ament_add_gtest(${PROJECT_NAME}-utest
   utest.cpp utest2.cpp
   test_rgb_colors.cpp
   test_dynamic_scaling.cpp
+  test_type_adapter.cpp
   APPEND_LIBRARY_DIRS "${cv_bridge_lib_dir}")
 target_link_libraries(${PROJECT_NAME}-utest
   ${PROJECT_NAME}
-  Boost::headers
   opencv_core
   opencv_imgcodecs
   ${sensor_msgs_TARGETS})
@@ -32,3 +32,4 @@ find_package(ament_cmake_pytest REQUIRED)
 ament_add_pytest_test(enumerants.py "enumerants.py")
 ament_add_pytest_test(conversions.py "conversions.py" TIMEOUT 600 ${SKIP_TEST})
 ament_add_pytest_test(python_bindings.py "python_bindings.py")
+ament_add_pytest_test(lazy_import.py "lazy_import.py")
