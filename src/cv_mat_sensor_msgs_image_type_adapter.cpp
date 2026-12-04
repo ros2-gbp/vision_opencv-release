@@ -13,7 +13,10 @@
 // limitations under the License.
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
@@ -49,9 +52,55 @@ encoding2mat_type(const std::string & encoding)
     return CV_8UC3;
   } else if (encoding == "yuv422") {
     return CV_8UC2;
+  } else if (encoding == "nv12" || encoding == "nv21") {
+    return CV_8UC1;
   } else {
     throw std::runtime_error("Unsupported encoding type");
   }
+}
+
+// Number of cv::Mat rows backing an image: NV12 and NV21 store the Y plane followed by the
+// half height interleaved UV plane
+uint64_t
+image2mat_rows(const sensor_msgs::msg::Image & image)
+{
+  if (image.encoding == "nv12" || image.encoding == "nv21") {
+    if ((image.height % 2) != 0 || (image.width % 2) != 0) {
+      throw std::runtime_error(
+              "a " + image.encoding + " image needs an even width and height");
+    }
+    return static_cast<uint64_t>(image.height) + image.height / 2;
+  }
+  return image.height;
+}
+
+/// Create a cv::Mat that references the data of image, after checking that the data is as
+/// large as the geometry of the image claims.
+/**
+ * The image may come straight from the network, so nothing in it can be trusted: without these
+ * checks a message with a short data field (for example an NV12 image without its UV plane)
+ * makes every user of the cv::Mat read out of bounds.
+ * The products are computed in 64 bits because the fields of the message are 32 bits wide.
+ */
+cv::Mat
+mat_referencing_image(sensor_msgs::msg::Image & image)
+{
+  const int type = encoding2mat_type(image.encoding);
+  const uint64_t rows = image2mat_rows(image);
+  const uint64_t max_dimension = static_cast<uint64_t>(std::numeric_limits<int>::max());
+  if (rows > max_dimension || image.width > max_dimension) {
+    throw std::runtime_error("Image is wrongly formed: height or width is too large");
+  }
+  const uint64_t min_step = static_cast<uint64_t>(image.width) * CV_ELEM_SIZE(type);
+  if (image.step < min_step) {
+    throw std::runtime_error("Image is wrongly formed: step < width * pixel size");
+  }
+  if (rows * image.step != image.data.size()) {
+    throw std::runtime_error("Image is wrongly formed: rows * step != size");
+  }
+  return cv::Mat(
+    static_cast<int>(rows), static_cast<int>(image.width), type,
+    image.data.data(), image.step);
 }
 
 template<typename T>
@@ -76,24 +125,17 @@ ROSCvMatContainer::ROSCvMatContainer(
       unique_sensor_msgs_image.get(),
       "unique_sensor_msgs_image cannot be nullptr"
 ).pointer->header),
-  frame_(
-    unique_sensor_msgs_image->height,
-    unique_sensor_msgs_image->width,
-    encoding2mat_type(unique_sensor_msgs_image->encoding),
-    unique_sensor_msgs_image->data.data(),
-    unique_sensor_msgs_image->step),
+  frame_(mat_referencing_image(*unique_sensor_msgs_image)),
   storage_(std::move(unique_sensor_msgs_image))
 {}
 
 ROSCvMatContainer::ROSCvMatContainer(
   std::shared_ptr<sensor_msgs::msg::Image> shared_sensor_msgs_image)
-: header_(shared_sensor_msgs_image->header),
-  frame_(
-    shared_sensor_msgs_image->height,
-    shared_sensor_msgs_image->width,
-    encoding2mat_type(shared_sensor_msgs_image->encoding),
-    shared_sensor_msgs_image->data.data(),
-    shared_sensor_msgs_image->step),
+: header_(NotNull(
+      shared_sensor_msgs_image.get(),
+      "shared_sensor_msgs_image cannot be nullptr"
+).pointer->header),
+  frame_(mat_referencing_image(*shared_sensor_msgs_image)),
   storage_(shared_sensor_msgs_image)
 {}
 
@@ -173,40 +215,10 @@ ROSCvMatContainer::get_sensor_msgs_msg_image_pointer_copy() const
   return unique_image;
 }
 
-void
-ROSCvMatContainer::get_sensor_msgs_msg_image_copy(
+void ROSCvMatContainer::get_sensor_msgs_msg_image_copy(
   sensor_msgs::msg::Image & sensor_msgs_image) const
 {
-  sensor_msgs_image.height = frame_.rows;
-  sensor_msgs_image.width = frame_.cols;
-  if (encoding_override_.has_value() && !encoding_override_.value().empty())
-  {
-    sensor_msgs_image.encoding = encoding_override_.value();
-  }
-  else
-  {
-    switch (frame_.type()) {
-      case CV_8UC1:
-        sensor_msgs_image.encoding = "mono8";
-        break;
-      case CV_8UC3:
-        sensor_msgs_image.encoding = "bgr8";
-        break;
-      case CV_16SC1:
-        sensor_msgs_image.encoding = "mono16";
-        break;
-      case CV_8UC4:
-        sensor_msgs_image.encoding = "rgba8";
-        break;
-      default:
-        throw std::runtime_error("unsupported encoding type");
-    }
-  }
-  sensor_msgs_image.step = static_cast<sensor_msgs::msg::Image::_step_type>(frame_.step);
-  size_t size = frame_.step * frame_.rows;
-  sensor_msgs_image.data.resize(size);
-  memcpy(&sensor_msgs_image.data[0], frame_.data, size);
-  sensor_msgs_image.header = header_;
+  fill_sensor_msgs_image_from_cvmat(frame_, sensor_msgs_image, header_, encoding_override_);
 }
 
 bool

@@ -42,7 +42,11 @@
 #include <sensor_msgs/image_encodings.hpp>
 #include <opencv2/core/core.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#if CV_VERSION_MAJOR < 5
+// Kept so code that gets the C constants (CV_BGR2GRAY, ...) through this header keeps compiling.
+// The header was removed in OpenCV 5.
 #include <opencv2/imgproc/types_c.h>
+#endif
 #include <cv_bridge/cv_bridge_export.h>
 
 #include <memory>
@@ -53,18 +57,28 @@
 namespace cv_bridge
 {
 
+/**
+ * \brief Exception thrown by the functions of cv_bridge when a conversion is not possible.
+ */
 class CV_BRIDGE_EXPORT Exception : public std::runtime_error
 {
 public:
+  /**
+   * \brief Constructor.
+   * \param description Description of the error
+   */
   explicit Exception(const std::string & description)
   : std::runtime_error(description) {}
 };
 
 class CvImage;
 
+/// Shared pointer to a CvImage
 typedef std::shared_ptr<CvImage> CvImagePtr;
+/// Shared pointer to a constant CvImage
 typedef std::shared_ptr<CvImage const> CvImageConstPtr;
 
+/// Image file formats supported by CvImage::toCompressedImageMsg().
 // From: http://docs.opencv.org/modules/highgui/doc/reading_and_writing_images_and_video.html#Mat
 // imread(const string& filename, int flags)
 typedef enum
@@ -85,9 +99,9 @@ typedef enum
 class CV_BRIDGE_EXPORT CvImage
 {
 public:
-  std_msgs::msg::Header header;  // !< ROS header
-  std::string encoding;    // !< Image encoding ("mono8", "bgr8", etc.)
-  cv::Mat image;           // !< Image data for use with OpenCV
+  std_msgs::msg::Header header;  ///< ROS header
+  std::string encoding;    ///< Image encoding ("mono8", "bgr8", etc.)
+  cv::Mat image;           ///< Image data for use with OpenCV
 
   /**
    * \brief Empty constructor.
@@ -142,11 +156,13 @@ public:
     const Format dst_format = JPG) const;
 
 
+  /// Shared pointer to a CvImage
   typedef std::shared_ptr<CvImage> Ptr;
+  /// Shared pointer to a constant CvImage
   typedef std::shared_ptr<CvImage const> ConstPtr;
 
 protected:
-  std::shared_ptr<void const> tracked_object_;  // for sharing ownership
+  std::shared_ptr<void const> tracked_object_;  ///< for sharing ownership
 
   /// @cond DOXYGEN_IGNORE
   friend
@@ -163,13 +179,20 @@ protected:
  * image data.
  *
  * \param source   A shared_ptr to a sensor_msgs::msg::Image message
- * \param encoding The desired encoding of the image data, one of the following strings:
+ * \param encoding The desired encoding of the image data. Common encodings include:
  *    - \c "mono8"
  *    - \c "bgr8"
  *    - \c "bgra8"
  *    - \c "rgb8"
  *    - \c "rgba8"
  *    - \c "mono16"
+ *
+ * Generic encodings with an explicit depth and channel count, such as
+ * \c "32FC1" and \c "16SC1", are also supported:
+ *    - To a generic encoding, the source must have the same number of channels, which are kept
+ *      as they are (e.g. \c "bgr8" to \c "8UC3").
+ *    - From a generic encoding to a known format (mono, color, Bayer or YUV), both must have the
+ *      same OpenCV type (e.g. \c "16UC3" to \c "bgr16", but not to \c "bgr8").
  *
  * If \a encoding is the empty string (the default), the returned CvImage has the same encoding
  * as \a source.
@@ -178,6 +201,15 @@ CV_BRIDGE_EXPORT CvImagePtr toCvCopy(
   const sensor_msgs::msg::Image::ConstSharedPtr & source,
   const std::string & encoding = std::string());
 
+/**
+ * \brief Convert a sensor_msgs::msg::CompressedImage message to an OpenCV-compatible CvImage,
+ * decoding the image data.
+ *
+ * \param source   A shared_ptr to a sensor_msgs::msg::CompressedImage message
+ * \param encoding The desired encoding of the image data. If it is the empty string (the
+ * default), the returned CvImage has the encoding of the decoded image: "mono8", "bgr8" or
+ * "bgra8".
+ */
 CV_BRIDGE_EXPORT CvImagePtr toCvCopy(
   const sensor_msgs::msg::CompressedImage::ConstSharedPtr & source,
   const std::string & encoding = std::string());
@@ -187,13 +219,20 @@ CV_BRIDGE_EXPORT CvImagePtr toCvCopy(
  * image data.
  *
  * \param source   A sensor_msgs::msg::Image message
- * \param encoding The desired encoding of the image data, one of the following strings:
+ * \param encoding The desired encoding of the image data. Common encodings include:
  *    - \c "mono8"
  *    - \c "bgr8"
  *    - \c "bgra8"
  *    - \c "rgb8"
  *    - \c "rgba8"
  *    - \c "mono16"
+ *
+ * Generic encodings with an explicit depth and channel count, such as
+ * \c "32FC1" and \c "16SC1", are also supported:
+ *    - To a generic encoding, the source must have the same number of channels, which are kept
+ *      as they are (e.g. \c "bgr8" to \c "8UC3").
+ *    - From a generic encoding to a known format (mono, color, Bayer or YUV), both must have the
+ *      same OpenCV type (e.g. \c "16UC3" to \c "bgr16", but not to \c "bgr8").
  *
  * If \a encoding is the empty string (the default), the returned CvImage has the same encoding
  * as \a source.
@@ -205,6 +244,15 @@ CV_BRIDGE_EXPORT CvImagePtr toCvCopy(
   const sensor_msgs::msg::Image & source,
   const std::string & encoding = std::string());
 
+/**
+ * \brief Convert a sensor_msgs::msg::CompressedImage message to an OpenCV-compatible CvImage,
+ * decoding the image data.
+ *
+ * \param source   A sensor_msgs::msg::CompressedImage message
+ * \param encoding The desired encoding of the image data. If it is the empty string (the
+ * default), the returned CvImage has the encoding of the decoded image: "mono8", "bgr8" or
+ * "bgra8".
+ */
 CV_BRIDGE_EXPORT CvImagePtr toCvCopy(
   const sensor_msgs::msg::CompressedImage & source,
   const std::string & encoding = std::string());
@@ -218,13 +266,20 @@ CV_BRIDGE_EXPORT CvImagePtr toCvCopy(
  * could modify the \a source data.
  *
  * \param source   A shared_ptr to a sensor_msgs::msg::Image message
- * \param encoding The desired encoding of the image data, one of the following strings:
+ * \param encoding The desired encoding of the image data. Common encodings include:
  *    - \c "mono8"
  *    - \c "bgr8"
  *    - \c "bgra8"
  *    - \c "rgb8"
  *    - \c "rgba8"
  *    - \c "mono16"
+ *
+ * Generic encodings with an explicit depth and channel count, such as
+ * \c "32FC1" and \c "16SC1", are also supported:
+ *    - To a generic encoding, the source must have the same number of channels, which are kept
+ *      as they are (e.g. \c "bgr8" to \c "8UC3").
+ *    - From a generic encoding to a known format (mono, color, Bayer or YUV), both must have the
+ *      same OpenCV type (e.g. \c "16UC3" to \c "bgr16", but not to \c "bgr8").
  *
  * If \a encoding is the empty string (the default), the returned CvImage has the same encoding
  * as \a source.
@@ -246,13 +301,20 @@ CV_BRIDGE_EXPORT CvImageConstPtr toCvShare(
  *
  * \param source         The sensor_msgs::msg::Image message
  * \param tracked_object A shared_ptr to an object owning the sensor_msgs::msg::Image
- * \param encoding       The desired encoding of the image data, one of the following strings:
+ * \param encoding       The desired encoding of the image data. Common encodings include:
  *    - \c "mono8"
  *    - \c "bgr8"
  *    - \c "bgra8"
  *    - \c "rgb8"
  *    - \c "rgba8"
  *    - \c "mono16"
+ *
+ * Generic encodings with an explicit depth and channel count, such as
+ * \c "32FC1" and \c "16SC1", are also supported:
+ *    - To a generic encoding, the source must have the same number of channels, which are kept
+ *      as they are (e.g. \c "bgr8" to \c "8UC3").
+ *    - From a generic encoding to a known format (mono, color, Bayer or YUV), both must have the
+ *      same OpenCV type (e.g. \c "16UC3" to \c "bgr16", but not to \c "bgr8").
  *
  * If \a encoding is the empty string (the default), the returned CvImage has the same encoding
  * as \a source.
@@ -264,23 +326,36 @@ CV_BRIDGE_EXPORT CvImageConstPtr toCvShare(
 
 /**
  * \brief Convert a CvImage to another encoding using the same rules as toCvCopy
+ *
+ * \param source   The image to convert
+ * \param encoding The desired encoding: a named encoding such as \c "bgr8", or a generic one
+ * such as \c "32FC1", with the same rules for generic encodings as toCvCopy.
  */
 CV_BRIDGE_EXPORT CvImagePtr cvtColor(
   const CvImageConstPtr & source,
   const std::string & encoding);
 
+/**
+ * \brief Options of cvtColorForDisplay().
+ */
 struct CvtColorForDisplayOptions
 {
+  /// Constructor, with the default value of every option.
   CvtColorForDisplayOptions()
   : do_dynamic_scaling(false),
     min_image_value(0.0),
     max_image_value(0.0),
     colormap(-1),
     bg_label(-1) {}
+  /// Scale the image between its minimum and maximum values
   bool do_dynamic_scaling;
+  /// Minimum value used to scale the image, if different from max_image_value
   double min_image_value;
+  /// Maximum value used to scale the image, if different from min_image_value
   double max_image_value;
+  /// OpenCV colormap applied to scaled images, or -1 for none
   int colormap;
+  /// Label drawn in black in label (32SC1) images
   int bg_label;
 };
 
@@ -300,10 +375,12 @@ struct CvtColorForDisplayOptions
  * encoding image is passed.
  * - if the output encoding is not empty, it must have sensor_msgs::msg::image_encodings::isColor and
  * isMono return true. It must also be 8 bit in depth
- * - if the input encoding is an OpenCV format (e.g. 8UC1), and if we have 1,3 or 4 channels, it is
+ * - if the input encoding is an OpenCV encoding (e.g. 8UC1), and if we have 1,3 or 4 channels, it is
  * respectively converted to mono, BGR or BGRA.
  * - if the input encoding is 32SC1, this estimate that image as label image and will convert it as
  * bgr image with different colors for each label.
+ * - if the input image has one floating point channel (e.g. 32FC1), it is scaled between its minimum
+ * and maximum finite values, unless min_image_value and max_image_value give another range.
  *
  * \param source   A shared_ptr to a sensor_msgs::msg::Image message
  * \param encoding Either an encoding string that returns true in sensor_msgs::msg::image_encodings::isColor
