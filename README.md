@@ -1,3 +1,32 @@
+## vision_opencv (rolling) - 4.1.1-1
+
+The packages in the `vision_opencv` repository were released into the `rolling` distro by running `/usr/bin/bloom-release --rosdistro rolling --track rolling vision_opencv` on `Fri, 04 Dec 2026 13:23:47 -0000`
+
+These packages were released:
+- `cv_bridge`
+- `image_geometry`
+- `vision_opencv`
+
+These packages were explicitly ignored:
+- `opencv_tests`
+
+Version of package(s) in repository `vision_opencv`:
+
+- upstream repository: https://github.com/ros-perception/vision_opencv.git
+- release repository: https://github.com/ros2-gbp/vision_opencv-release.git
+- rosdistro version: `4.1.0-2`
+- old version: `4.1.0-2`
+- new version: `4.1.1-1`
+
+Versions of tools used:
+
+- bloom version: `0.14.4`
+- catkin_pkg version: `1.1.1`
+- rosdep version: `0.27.0`
+- rosdistro version: `1.1.0`
+- vcstools version: `0.1.42`
+
+
 ## vision_opencv (jazzy) - 4.1.0-1
 
 The packages in the `vision_opencv` repository were released into the `jazzy` distro by running `/usr/bin/bloom-release --rosdistro jazzy --track jazzy vision_opencv -e` on `Tue, 25 Jun 2024 12:53:10 -0000`
