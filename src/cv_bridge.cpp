@@ -388,7 +388,8 @@ cv::Mat matFromImage(const sensor_msgs::msg::Image & source)
   // Otherwise, reinterpret the data as bytes and switch the channels accordingly
   mat = cv::Mat(source.height, source.width, CV_MAKETYPE(CV_8U, num_channels * byte_depth),
       const_cast<uchar *>(source.data.data()), source.step);
-  cv::Mat mat_swap(source.height, source.width, mat.type());
+  cv::Mat mat_swap(source.height, source.width, source_type);
+  cv::Mat swap_bytes(mat_swap.rows, mat_swap.cols, mat.type(), mat_swap.data, mat_swap.step);
 
   std::vector<int> fromTo;
   fromTo.reserve(num_channels * byte_depth);
@@ -398,10 +399,7 @@ cv::Mat matFromImage(const sensor_msgs::msg::Image & source)
       fromTo.push_back(byte_depth * i + byte_depth - 1 - j);
     }
   }
-  cv::mixChannels(std::vector<cv::Mat>(1, mat), std::vector<cv::Mat>(1, mat_swap), fromTo);
-
-  // Interpret mat_swap back as the proper type
-  mat_swap.reshape(num_channels);
+  cv::mixChannels(std::vector<cv::Mat>(1, mat), std::vector<cv::Mat>(1, swap_bytes), fromTo);
 
   return mat_swap;
 }
@@ -718,10 +716,12 @@ CvImageConstPtr cvtColorForDisplay(
     try {
       // Let's decide upon an output encoding
       if (enc::numChannels(source->encoding) == 1) {
+        // 64 bit images are floating point (64FC1), which are scaled for display
         if ((source->encoding == enc::TYPE_32SC1) ||
           (enc::bitDepth(source->encoding) == 8) ||
           (enc::bitDepth(source->encoding) == 16) ||
-          (enc::bitDepth(source->encoding) == 32))
+          (enc::bitDepth(source->encoding) == 32) ||
+          (enc::bitDepth(source->encoding) == 64))
         {
           encoding = enc::BGR8;
         } else {
